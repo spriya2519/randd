@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inventory Dashboard – Production &amp; Finance</title>
+<meta name="claude:search" content="Inventory control dashboard for a production director and finance director. Upload a material master spreadsheet with opening, receipts, issues and closing quantities and values to see ABC analysis, FSN (fast, slow, non-moving) analysis, stock cover, turnover and capital locked. Similar to an ERP stock analysis report.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f5f6f8;--card:#fff;--tx:#1a1f2b;--mut:#667085;--bd:#e3e6ec;--ac:#2f6fed;--ok:#16a34a;--wn:#d97706;--er:#dc2626}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#12151c;--card:#1b1f29;--tx:#e8ebf2;--mut:#98a1b3;--bd:#2c3240;--ac:#6b9bff;--ok:#4ade80;--wn:#fbbf24;--er:#f87171}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#12151c;--card:#1b1f29;--tx:#e8ebf2;--mut:#98a1b3;--bd:#2c3240;--ac:#6b9bff;--ok:#4ade80;--wn:#fbbf24;--er:#f87171}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.w{max-width:1280px;margin:0 auto;padding:14px}
+h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 8px}
+.sub{color:var(--mut);font-size:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}
+.bar label{display:flex;flex-direction:column;font-size:11px;color:var(--mut);gap:2px}
+select,input,button{font:inherit;padding:6px 8px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx)}
+input[type=number]{width:80px}
+button{cursor:pointer}.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:6px 0 12px;border-bottom:1px solid var(--bd)}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--mut);white-space:nowrap}
+.tabs button.on{color:var(--ac);border-color:var(--ac);font-weight:600}
+.g{display:grid;gap:10px}
+.k{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:12px}
+.c2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;min-width:0}
+.kv{font-size:20px;font-weight:700}.kl{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
+.kd{font-size:11px;color:var(--mut)}
+.ch{position:relative;height:240px}
+.sc{overflow-x:auto;max-width:100%}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}
+th{color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--card)}
+.b{display:inline-block;min-width:20px;text-align:center;padding:1px 6px;border-radius:6px;font-weight:600;font-size:11px;color:#fff}
+.bA,.bF{background:#16a34a}.bB,.bS{background:#d97706}.bC{background:#64748b}.bN{background:#dc2626}
+.mx td{text-align:center;white-space:normal}.mx th:first-child{text-align:left}
+.r{color:var(--er)}.o{color:var(--ok)}.w2{color:var(--wn)}
+.note{font-size:12px;color:var(--mut);margin-top:8px}
+.pane{display:none}.pane.on{display:block}
+#msg{font-size:12px;color:var(--mut)}
+</style>
+</head>
+<body>
+<div class="w">
+<h1>Inventory Control Dashboard</h1>
+<div class="sub" id="src">Showing sample data. Upload your material master (Excel or CSV) to see your own numbers.</div>
+<div class="bar">
+<label>Category<select id="cat"></select></label>
+<label>ABC basis<select id="basis"><option value="iv">Consumption value</option><option value="cv">Closing value</option></select></label>
+<label>Period (days)<input id="days" type="number" value="365" min="1"></label>
+<label>Fast if turnover ≥<input id="thr" type="number" value="2" step="0.5" min="0.1"></label>
+<input id="file" type="file" accept=".xlsx,.xls,.csv" hidden>
+<button class="pri" id="up">Upload data</button>
+<button id="smp">Use sample data</button>
+<span id="msg"></span>
+</div>
+<div class="g k" id="kpi"></div>
+<div class="tabs" id="tabs">
+<button data-t="prod" class="on">Production Director</button>
+<button data-t="fin">Finance Director</button>
+<button data-t="abc">ABC / FSN</button>
+<button data-t="mm">Material Master</button>
+</div>
+
+<div class="pane on" id="prod">
+<div class="g k" id="pk"></div>
+<div class="g c2">
+<div class="card"><h2>Stock cover (days of consumption)</h2><div class="ch"><canvas id="c1"></canvas></div></div>
+<div class="card"><h2>Receipts vs issues by category (value)</h2><div class="ch"><canvas id="c2"></canvas></div></div>
+</div>
+<div class="card"><h2>Reorder watchlist: cover under 30 days</h2><div id="t1"></div>
+<div class="note">Cover = closing qty ÷ average daily issue. A-class items listed first by urgency.</div></div>
+<div class="card" style="margin-top:12px"><h2>Top 10 fast movers (by turnover)</h2><div id="t2"></div></div>
+</div>
+
+<div class="pane" id="fin">
+<div class="g k" id="fk"></div>
+<div class="g c2">
+<div class="card"><h2>Stock value bridge</h2><div class="ch"><canvas id="c3"></canvas></div></div>
+<div class="card"><h2>Closing value by category</h2><div class="ch"><canvas id="c4"></canvas></div></div>
+<div class="card"><h2>Closing value by FSN class</h2><div class="ch"><canvas id="c5"></canvas></div></div>
+</div>
+<div class="card"><h2>Capital locked: top non-moving items</h2><div id="t3"></div>
+<div class="note">Non-moving = no issues in the selected period. Consider return to vendor, inter-plant transfer, or write-down review.</div></div>
+</div>
+
+<div class="pane" id="abc">
+<div class="g c2">
+<div class="card"><h2>Closing value by ABC class</h2><div class="ch"><canvas id="c6"></canvas></div></div>
+<div class="card"><h2>Pareto: cumulative share of value</h2><div class="ch"><canvas id="c7"></canvas></div></div>
+</div>
+<div class="card"><h2>ABC × FSN matrix (items and closing value)</h2><div id="mx"></div>
+<div class="note">A = top 70% of value, B = next 20%, C = last 10%. F = turnover at or above the threshold, S = slower, N = no issues. Suggested action: AF tight control and safety stock; AN review urgently for disposal; CF bulk order, low attention; CN clear or write off.</div></div>
+</div>
+
+<div class="pane" id="mm">
+<div class="card"><h2>Material master</h2>
+<input id="q" placeholder="Search code or description" style="width:100%;margin-bottom:8px">
+<div id="t4"></div><div class="note" id="cnt"></div></div>
+</div>
+
+<div class="note" style="margin-top:14px">Expected columns (any order): Code, Description, Category, UoM, Opening Qty, Opening Value, Receipt Qty, Receipt Value, Issue Qty, Issue Value, Closing Qty, Closing Value. Closing is calculated if missing. Data stays in your browser.</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+let RAW=[],IT=[],CH={};
+const fmt=v=>{const a=Math.abs(v);return(v<0?'-':'')+'₹'+(a>=1e7?(a/1e7).toFixed(2)+' Cr':a>=1e5?(a/1e5).toFixed(2)+' L':a>=1e3?(a/1e3).toFixed(1)+' K':a.toFixed(0))};
+const nm=v=>Math.round(v).toLocaleString('en-IN');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
+const bd=t=>`<span class="b b${t}">${t}</span>`;
+const tbl=(h,rows)=>`<div class="sc"><table><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')||'<tr><td colspan="20">No items</td></tr>'}</tbody></table></div>`;
+const kp=(l,v,d,c)=>`<div class="card"><div class="kl">${l}</div><div class="kv ${c||''}">${v}</div><div class="kd">${d||''}</div></div>`;
+const cov=x=>x.cover===Infinity?'No usage':x.cover.toFixed(0);
+
+function sample(){let s=11;const r=()=>(s=(s*16807)%2147483647)/2147483647;
+const cats={'Raw Material':['Steel Sheet','Aluminium Rod','Copper Wire','Polymer Granules','Brass Bar'],'Components':['Bearing','PLC Module','Servo Motor','Gear Box','Proximity Sensor'],'Consumables':['Cutting Oil','Welding Rod','Abrasive Disc','Coolant','Gloves'],'Spares':['Belt','Seal Kit','Filter','Relay','Coupling'],'Packing':['Carton','Pallet','Stretch Film','Label Roll','Strapping']};
+const ks=Object.keys(cats),o=[];
+for(let i=0;i<120;i++){const c=ks[Math.floor(r()*ks.length)],n=cats[c][Math.floor(r()*5)],rate=5*Math.exp(r()*6.5);
+const oq=Math.floor(20+r()*r()*3000),x=r();let iq;
+if(x<.16)iq=0;else if(x<.46)iq=Math.floor(oq*r()*.25);else iq=Math.floor(oq*(.8+r()*5));
+let rq=iq?Math.floor(iq*(.6+r()*.7)):(r()<.1?Math.floor(r()*100):0);
+let cq=oq+rq-iq;if(cq<0){rq-=cq;cq=0}
+if(iq>oq&&r()<.12){rq=iq-oq;cq=0}
+o.push({code:'M'+(1000+i),desc:n+' '+(10+Math.floor(r()*90)),cat:c,uom:'Nos',oq,ov:oq*rate,rq,rv:rq*rate,iq,iv:iq*rate,cq:oq+rq-iq,cv:(oq+rq-iq)*rate})}
+return o}
+
+const AL={code:['code','material code','item code','material no','item'],desc:['description','material description','item description','name','material name'],cat:['category','material group','group','type'],uom:['uom','unit'],oq:['opening qty','opening quantity','opening balance','opening stock','op qty'],ov:['opening value','opening stock value','op value'],rq:['receipt qty','receipts qty','incoming qty','incoming','received qty','receipt','receipts','grn qty'],rv:['receipt value','receipts value','incoming value','received value'],iq:['issue qty','issued qty','issued','issues','issue','consumption qty','consumption'],iv:['issue value','issued value','issues value','consumption value'],cq:['closing qty','closing balance','current balance','current stock','current qty','closing stock'],cv:['closing value','current value','current stock value','closing stock value']};
+const nz=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+function load(rows){
+if(!rows.length)throw new Error('No rows found');
+const keys=Object.keys(rows[0]),map={};
+for(const f in AL){map[f]=keys.find(k=>AL[f].includes(nz(k)))||keys.find(k=>AL[f].some(a=>nz(k).includes(a)))}
+if(!map.code&&!map.desc)throw new Error('Could not find Code or Description column');
+const n=v=>{const t=parseFloat(String(v).replace(/,/g,''));return isNaN(t)?0:t};
+return rows.map((r,i)=>{const g=f=>map[f]?r[map[f]]:0;
+const x={code:String(g('code')||g('desc')||'Row'+(i+1)),desc:String(g('desc')||g('code')),cat:String(g('cat')||'Uncategorised'),uom:String(g('uom')||''),oq:n(g('oq')),ov:n(g('ov')),rq:n(g('rq')),rv:n(g('rv')),iq:n(g('iq')),iv:n(g('iv'))};
+x.cq=map.cq?n(g('cq')):x.oq+x.rq-x.iq;x.cv=map.cv?n(g('cv')):x.ov+x.rv-x.iv;return x})}
+
+function compute(){
+const days=+$('#days').value||365,thr=+$('#thr').value||2,key=$('#basis').value,cat=$('#cat').value;
+const it=RAW.filter(x=>cat==='All'||x.cat===cat).map(x=>({...x}));
+it.forEach(x=>{const a=(x.ov+x.cv)/2;x.turn=a>0?x.iv/a:0;const d=x.iq/days;x.cover=d>0?x.cq/d:(x.cq>0?Infinity:0);x.fsn=x.iq<=0?'N':(x.turn>=thr?'F':'S')});
+const so=[...it].sort((a,b)=>b[key]-a[key]),tot=sum(so,x=>x[key])||1;let c=0;
+so.forEach(x=>{const p=c/tot;c+=x[key];x.abc=p<.7?'A':p<.9?'B':'C';x.cum=c/tot*100});
+IT=so;render(days)}
+
+function mk(id,cfg){if(CH[id])CH[id].destroy();CH[id]=new Chart($('#'+id),cfg)}
+const P=['#2f6fed','#16a34a','#f59e0b','#dc2626','#8b5cf6','#0ea5e9','#64748b'];
+const money={ticks:{callback:v=>fmt(v)}};
+const tip=ctx=>fmt(ctx.parsed.y??ctx.parsed);
+
+function render(days){
+const cs=getComputedStyle(document.documentElement);Chart.defaults.color=cs.getPropertyValue('--mut').trim();Chart.defaults.borderColor=cs.getPropertyValue('--bd').trim();Chart.defaults.maintainAspectRatio=false;
+const it=IT,ov=sum(it,x=>x.ov),rv=sum(it,x=>x.rv),iv=sum(it,x=>x.iv),cv=sum(it,x=>x.cv),avg=(ov+cv)/2,turn=avg?iv/avg:0,dio=turn?days/turn:0;
+$('#kpi').innerHTML=kp('Opening value',fmt(ov),nm(it.length)+' materials')+kp('Incoming (receipts)',fmt(rv),'+ added in period','o')+kp('Issued (consumed)',fmt(iv),'− used in period','w2')+kp('Closing value',fmt(cv),(ov?((cv-ov)/ov*100).toFixed(1):0)+'% vs opening')+kp('Inventory turnover',turn.toFixed(2)+'×','Issues ÷ average stock')+kp('Days inventory (DIO)',dio?nm(dio):'—','days of stock held');
+const F=it.filter(x=>x.fsn==='F'),S=it.filter(x=>x.fsn==='S'),N=it.filter(x=>x.fsn==='N');
+const out=it.filter(x=>x.cq<=0&&x.iq>0),crit=it.filter(x=>x.iq>0&&x.cq>0&&x.cover<15),A=it.filter(x=>x.abc==='A');
+$('#pk').innerHTML=kp('Stock-outs',out.length,'zero balance, still consumed',out.length?'r':'o')+kp('Critical cover &lt; 15 days',crit.length,sum(crit.filter(x=>x.abc==='A'),()=>1)+' are A-class',crit.length?'w2':'o')+kp('A-class items',A.length,fmt(sum(A,x=>x.cv))+' closing value')+kp('Fast movers',F.length,Math.round(F.length/(it.length||1)*100)+'% of items')+kp('Non-moving items',N.length,Math.round(N.length/(it.length||1)*100)+'% of items','r');
+const nv=sum(N,x=>x.cv),sv=sum(S,x=>x.cv),av=sum(A,x=>x.cv);
+$('#fk').innerHTML=kp('Closing stock value',fmt(cv),'balance sheet inventory')+kp('Non-moving value',fmt(nv),(cv?(nv/cv*100).toFixed(1):0)+'% of closing','r')+kp('Slow-moving value',fmt(sv),(cv?(sv/cv*100).toFixed(1):0)+'% of closing','w2')+kp('A-class share of value',(cv?(av/cv*100).toFixed(1):0)+'%',A.length+' items hold this')+kp('Net stock change',fmt(cv-ov),'closing − opening',cv>ov?'w2':'o')+kp('Carrying cost @ 18%',fmt(cv*.18),'indicative annual holding cost');
+const B=[['Stock-out',0],['&lt;15',15],['15–30',30],['30–60',60],['60–90',90],['&gt;90',1e9]];
+const bk=[0,0,0,0,0,0,0];it.forEach(x=>{if(x.iq<=0)bk[6]++;else if(x.cq<=0)bk[0]++;else{const i=B.findIndex((b,j)=>j>0&&x.cover<b[1]);bk[i<0?5:i]++}});
+mk('c1',{type:'bar',data:{labels:['Stock-out','<15','15–30','30–60','60–90','>90','No usage'],datasets:[{data:bk,backgroundColor:['#dc2626','#f97316','#f59e0b','#84cc16','#16a34a','#0ea5e9','#64748b']}]},options:{plugins:{legend:{display:false}}}});
+const cats=[...new Set(it.map(x=>x.cat))];
+const by=(f)=>cats.map(c=>sum(it.filter(x=>x.cat===c),f));
+mk('c2',{type:'bar',data:{labels:cats,datasets:[{label:'Receipts',data:by(x=>x.rv),backgroundColor:P[1]},{label:'Issues',data:by(x=>x.iv),backgroundColor:P[2]}]},options:{scales:{y:money},plugins:{tooltip:{callbacks:{label:c=>c.dataset.label+': '+fmt(c.parsed.y)}}}}});
+const wl=it.filter(x=>x.iq>0&&x.cover<30).sort((a,b)=>(a.abc>b.abc?1:a.abc<b.abc?-1:0)||a.cover-b.cover).slice(0,25);
+$('#t1').innerHTML=tbl(['Code','Description','Category','ABC','Closing qty','Avg daily issue','Cover (days)'],wl.map(x=>[esc(x.code),esc(x.desc),esc(x.cat),bd(x.abc),nm(x.cq),(x.iq/days).toFixed(1),`<b class="${x.cover<15?'r':'w2'}">${cov(x)}</b>`]));
+$('#t2').innerHTML=tbl(['Code','Description','ABC','Issued qty','Closing qty','Turnover'],[...F].sort((a,b)=>b.turn-a.turn).slice(0,10).map(x=>[esc(x.code),esc(x.desc),bd(x.abc),nm(x.iq),nm(x.cq),x.turn.toFixed(2)+'×']));
+mk('c3',{type:'bar',data:{labels:['Opening','+ Receipts','− Issues','Closing'],datasets:[{data:[[0,ov],[ov,ov+rv],[ov+rv-iv,ov+rv],[0,cv]],backgroundColor:[P[6],P[1],P[3],P[0]]}]},options:{scales:{y:money},plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>fmt(c.raw[1]-c.raw[0])}}}}});
+mk('c4',{type:'bar',data:{labels:cats,datasets:[{data:by(x=>x.cv),backgroundColor:P[0]}]},options:{indexAxis:'y',scales:{x:money},plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>fmt(c.parsed.x)}}}}});
+const dn=(d,l,col)=>({type:'doughnut',data:{labels:l,datasets:[{data:d,backgroundColor:col,borderWidth:0}]},options:{plugins:{tooltip:{callbacks:{label:c=>c.label+': '+fmt(c.parsed)}}}}});
+mk('c5',dn([sum(F,x=>x.cv),sv,nv],['Fast','Slow','Non-moving'],[P[1],P[2],P[3]]));
+$('#t3').innerHTML=tbl(['Code','Description','Category','Closing qty','Value locked','ABC'],[...N].sort((a,b)=>b.cv-a.cv).slice(0,15).map(x=>[esc(x.code),esc(x.desc),esc(x.cat),nm(x.cq),`<b class="r">${fmt(x.cv)}</b>`,bd(x.abc)]));
+mk('c6',dn(['A','B','C'].map(k=>sum(it.filter(x=>x.abc===k),y=>y.cv)),['A','B','C'],[P[3],P[2],P[6]]));
+mk('c7',{type:'line',data:{labels:it.map((_,i)=>i+1),datasets:[{data:it.map(x=>x.cum),borderColor:P[0],backgroundColor:P[0]+'33',fill:true,pointRadius:0}]},options:{scales:{y:{max:100,ticks:{callback:v=>v+'%'}},x:{ticks:{maxTicksLimit:8}}},plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.parsed.y.toFixed(1)+'%'}}}}});
+const bg={A:{F:'#16a34a22',S:'#d9770622',N:'#dc262633'},B:{F:'#16a34a14',S:'#d977060f',N:'#dc262622'},C:{F:'#16a34a0a',S:'#64748b11',N:'#dc26260f'}};
+$('#mx').innerHTML=`<div class="sc"><table class="mx"><thead><tr><th></th><th>Fast</th><th>Slow</th><th>Non-moving</th><th>Total</th></tr></thead><tbody>`+['A','B','C'].map(a=>`<tr><th>${bd(a)} Class ${a}</th>`+['F','S','N'].map(f=>{const s=it.filter(x=>x.abc===a&&x.fsn===f);return `<td style="background:${bg[a][f]}"><b>${s.length}</b> items<br>${fmt(sum(s,x=>x.cv))}</td>`}).join('')+`<td><b>${it.filter(x=>x.abc===a).length}</b> items<br>${fmt(sum(it.filter(x=>x.abc===a),x=>x.cv))}</td></tr>`).join('')+'</tbody></table></div>';
+drawMM()}
+
+function drawMM(){const q=$('#q').value.toLowerCase(),l=IT.filter(x=>!q||(x.code+' '+x.desc).toLowerCase().includes(q));
+$('#t4').innerHTML=tbl(['Code','Description','Category','Open qty','Open value','Receipts qty','Issues qty','Closing qty','Closing value','Turnover','Cover (d)','ABC','FSN'],l.slice(0,150).map(x=>[esc(x.code),esc(x.desc),esc(x.cat),nm(x.oq),fmt(x.ov),nm(x.rq),nm(x.iq),nm(x.cq),fmt(x.cv),x.turn.toFixed(2),cov(x),bd(x.abc),bd(x.fsn)]));
+$('#cnt').textContent='Showing '+Math.min(150,l.length)+' of '+l.length+' items';}
+
+function setData(rows,label){RAW=rows;const cs=['All',...new Set(rows.map(x=>x.cat))];$('#cat').innerHTML=cs.map(c=>`<option>${esc(c)}</option>`).join('');$('#src').textContent=label;compute()}
+$('#up').onclick=()=>$('#file').click();
+$('#smp').onclick=()=>{setData(sample(),'Showing sample data. Upload your material master (Excel or CSV) to see your own numbers.');$('#msg').textContent=''};
+$('#file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const wb=XLSX.read(await f.arrayBuffer());const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:0});setData(load(rows),'Showing: '+f.name+' ('+rows.length+' rows)');$('#msg').textContent=''}catch(err){$('#msg').textContent='Could not read file: '+err.message}e.target.value=''};
+['cat','basis','days','thr'].forEach(i=>$('#'+i).onchange=compute);
+$('#q').oninput=drawMM;
+$('#tabs').onclick=e=>{const t=e.target.dataset.t;if(!t)return;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b===e.target));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id===t))};
+setData(sample(),'Showing sample data. Upload your material master (Excel or CSV) to see your own numbers.');
+</script>
+</body>
+</html>
